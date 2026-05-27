@@ -9,7 +9,7 @@ CORS(app)
 # Carica il modello italiano di SpaCy.
 nlp = spacy.load("it_core_news_sm")
 
-ART_DET = {"il", "lo", "la", "i", "gli", "le", "l'"}
+ART_DET = {"il", "lo", "la", "i", "gli", "le", "l", "l'"}
 ART_IND = {"un", "uno", "una"}
 
 
@@ -59,6 +59,11 @@ def tipo_articolo(token_text):
     if t in ART_IND:
         return "indeterminativo"
     return "determinativo"
+
+
+def e_articolo(token_text):
+    t = token_text.lower()
+    return t in ART_DET or t in ART_IND
 
 
 def tipo_nome(token):
@@ -137,6 +142,12 @@ def analizza_token(token):
         return base
 
     if pos == "DET":
+        # Non tutti i determinanti sono articoli (es. "molta", "questa").
+        # Per il gioco elementare segniamo come "articolo" solo le forme note.
+        if not e_articolo(testo):
+            base["daValutare"] = False
+            base["categoria"] = "non_studiata"
+            return base
         base["categoria"] = "articolo"
         base["tipoArticolo"] = tipo_articolo(testo)
         base["genere"] = map_genere(morph)
