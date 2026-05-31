@@ -6,11 +6,31 @@ import os
 app = Flask(__name__)
 CORS(app)
 
-# Carica il modello italiano di SpaCy.
-nlp = spacy.load("it_core_news_sm")
+SPACY_MODEL = "it_core_news_sm"
+
+
+def carica_modello_spacy():
+    try:
+        return spacy.load(SPACY_MODEL)
+    except OSError as exc:
+        raise RuntimeError(
+            f"Modello spaCy italiano '{SPACY_MODEL}' non installato. "
+            "Installa le dipendenze con 'pip install -r requirements.txt' "
+            f"oppure esegui 'python -m spacy download {SPACY_MODEL}'."
+        ) from exc
+
+
+# Carica il modello italiano di spaCy con tagger e morfologia.
+nlp = carica_modello_spacy()
 
 ART_DET = {"il", "lo", "la", "i", "gli", "le", "l", "l'"}
 ART_IND = {"un", "uno", "una"}
+PASSATI_NOTI = {
+    "corse", "lesse", "dipinse", "corresse", "cadde", "mosse",
+    "raccolse", "sorrise", "piacque", "crebbe"
+}
+FUTURO_ENDINGS = ("erà", "irà", "arà", "eranno", "iranno", "aranno")
+PASSATO_ENDINGS = ("ò", "ì", "asti", "ammo", "aste", "arono", "erono", "irono")
 
 
 def map_numero(morph):
@@ -88,6 +108,31 @@ def classe_nome(token):
     return "cosa"
 
 
+def tempo_verbo_da_testo(token_text):
+    testo = token_text.lower()
+    if testo.endswith(FUTURO_ENDINGS):
+        return "futuro"
+    if testo in PASSATI_NOTI or testo.endswith(PASSATO_ENDINGS):
+        return "passato"
+    return None
+
+
+def tempo_verbo(token):
+    tempo_da_testo = tempo_verbo_da_testo(token.text)
+    if tempo_da_testo is not None:
+        return tempo_da_testo
+
+    tense = token.morph.get("Tense")
+    if "Fut" in tense:
+        return "futuro"
+    if "Past" in tense or "Imp" in tense:
+        return "passato"
+    if "Pres" in tense:
+        return "presente"
+
+    return "presente"
+
+
 def sembra_aggettivo_predicativo(token):
     """
     Correttivo didattico:
@@ -124,11 +169,18 @@ def analizza_token(token):
         "genere": None,
         "numero": None,
         "tipoNome": None,
-        "classeNome": None
+        "classeNome": None,
+        "tempoVerbo": None
     }
 
     if token.is_space or token.is_punct:
         return None
+
+    tempo_fallback = tempo_verbo_da_testo(testo)
+    if tempo_fallback is not None and pos not in {"DET", "ADP", "CCONJ", "SCONJ"}:
+        base["categoria"] = "verbo"
+        base["tempoVerbo"] = tempo_fallback
+        return base
 
     # Correttivo prioritario: aggettivo predicativo dopo "essere"
     # anche se SpaCy lo etichetta in modo non didattico.
@@ -172,6 +224,7 @@ def analizza_token(token):
 
     if pos in {"VERB", "AUX"}:
         base["categoria"] = "verbo"
+        base["tempoVerbo"] = tempo_verbo(token)
         return base
 
     if pos == "ADJ":

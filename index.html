@@ -76,10 +76,30 @@
       font-size: .95rem;
     }
     .subopts { margin-top: 8px; display: none; gap: 10px; flex-wrap: wrap; }
-    .sub-group { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; background: #ffffffcc; padding: 4px 8px; border-radius: 9px; border: 1px solid #dbe7f5; }
+    .sub-group {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      flex-wrap: wrap;
+      background: #ffffffcc;
+      padding: 4px 8px;
+      border-radius: 9px;
+      border: 1px solid #dbe7f5;
+      transition: background .18s ease, border-color .18s ease, box-shadow .18s ease;
+    }
+    .sub-group.pending {
+      background: #fff8d8;
+      border-color: #f4c95d;
+      box-shadow: inset 0 0 0 1px rgba(244, 201, 93, .35);
+    }
+    .sub-group.complete {
+      background: #f8fffb;
+      border-color: #b9e7c9;
+    }
     .show { display: flex; }
     .ok { border-color: var(--ok) !important; background: #e9f9ef !important; }
     .bad { border-color: var(--bad) !important; background: #ffefef !important; }
+    .missed { border-color: #f4c95d !important; background: #fff8d8 !important; }
     .actions { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
     button {
       border: none;
@@ -110,6 +130,15 @@
     }
     .teacher-area h2 { margin: 0 0 8px; font-size: 1.1rem; }
     .teacher-row { display: grid; grid-template-columns: 1fr auto; gap: 8px; }
+    .test-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px dashed #a9d2ef;
+    }
     #teacherInput {
       border: 2px solid #c8def2;
       border-radius: 10px;
@@ -117,12 +146,89 @@
       font-size: 1rem;
       font-family: inherit;
     }
+    #testCount {
+      width: 76px;
+      border: 2px solid #c8def2;
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 1rem;
+      font-family: inherit;
+      text-align: center;
+    }
     #sendTeacherBtn { background: #90e0ef; color: #083c4a; }
+    #startTestBtn { background: #c7f9cc; color: #154734; }
+    #stopTestBtn { background: #ffd6a5; color: #5c3200; display: none; }
     .teacher-msg { margin: 8px 0 0; font-size: .95rem; color: #3a5f7f; min-height: 1.2em; }
+    .test-panel {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 12px;
+      background: #fffdf2;
+      border: 2px solid #ffe08a;
+    }
+    .test-panel.show { display: block; }
+    .test-progress {
+      margin: 0 0 10px;
+      font-weight: 700;
+      color: #31465c;
+    }
+    .meter-wrap {
+      display: grid;
+      grid-template-columns: 54px 1fr;
+      gap: 12px;
+      align-items: end;
+      margin-top: 8px;
+    }
+    .thermometer {
+      position: relative;
+      width: 38px;
+      height: 150px;
+      margin: 0 auto;
+      border: 3px solid #31465c;
+      border-radius: 999px;
+      background: #ffffff;
+      overflow: hidden;
+    }
+    .thermometer-fill {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 0%;
+      background: linear-gradient(180deg, #ff595e 0%, #ffca3a 48%, #8ac926 100%);
+      transition: height .5s ease;
+    }
+    .meter-score {
+      font-size: 2rem;
+      font-weight: 800;
+      margin: 0;
+    }
+    .meter-message {
+      margin: 4px 0 0;
+      color: #4c5f73;
+      font-weight: 700;
+    }
+    .history-list {
+      display: grid;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .history-item {
+      display: flex;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 7px 9px;
+      border-radius: 9px;
+      background: #ffffffcc;
+      border: 1px solid #dbe7f5;
+      font-size: .95rem;
+    }
     @media (max-width: 720px) {
       .word-row { grid-template-columns: 1fr; }
       .word-label { font-size: 1.2rem; }
       .teacher-row { grid-template-columns: 1fr; }
+      .meter-wrap { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -134,7 +240,18 @@
         <input id="teacherInput" type="text" placeholder="Scrivi una frase personalizzata...">
         <button id="sendTeacherBtn" type="button">Invia la mia frase</button>
       </div>
+      <div class="test-row">
+        <label for="testCount">Frasi test</label>
+        <input id="testCount" type="number" min="1" max="20" value="5">
+        <button id="startTestBtn" type="button">Inizia Test</button>
+        <button id="stopTestBtn" type="button">Chiudi Test</button>
+      </div>
       <p id="teacherMsg" class="teacher-msg"></p>
+      <div id="testPanel" class="test-panel">
+        <p id="testProgress" class="test-progress"></p>
+        <div id="testSummary"></div>
+        <div id="testHistory" class="history-list"></div>
+      </div>
     </section>
     <h1>Quaderno di Analisi Grammaticale</h1>
     <p class="sub">Leggi la frase e analizza ogni parola studiata.</p>
@@ -161,7 +278,12 @@
       "col","coi"
     ];
     const CONG = ["e", "ma"];
-    const VERBI = ["corre","cucina","dorme","legge","spiega","profuma","scalda","racconta","nuota","guida","disegna","canta","vola","mangia","prepara","passa","semina","salta","dipinge","lava","ascolta","visita","corregge","illumina","cade","muove","brilla","porta","saluta","suona","consegna","guarda","segue","riposa","cerca","trasporta","ferma","apre","raccoglie","sorride","abbaia","osserva","piace","cresce","scopre","aiuta","rotola","profuma"];
+    const TEMPI_VERBI = {
+      presente: ["corre","cucina","dorme","legge","spiega","profuma","scalda","racconta","nuota","guida","disegna","canta","vola","mangia","prepara","passa","semina","salta","dipinge","lava","ascolta","visita","corregge","illumina","cade","muove","brilla","porta","saluta","suona","consegna","guarda","segue","riposa","cerca","trasporta","ferma","apre","raccoglie","sorride","abbaia","osserva","piace","cresce","scopre","aiuta","rotola"],
+      passato: ["corse","cucinò","dormì","lesse","spiegò","profumò","scaldò","raccontò","nuotò","guidò","disegnò","cantò","volò","mangiò","preparò","passò","seminò","saltò","dipinse","lavò","ascoltò","visitò","corresse","illuminò","cadde","mosse","brillò","portò","salutò","suonò","consegnò","guardò","seguì","riposò","cercò","trasportò","fermò","aprì","raccolse","sorrise","abbaiò","osservò","piacque","crebbe","scoprì","aiutò","rotolò"],
+      futuro: ["correrà","cucinerà","dormirà","leggerà","spiegherà","profumerà","scalderà","racconterà","nuoterà","guiderà","disegnerà","canterà","volerà","mangerà","preparerà","passerà","seminerà","salterà","dipingerà","laverà","ascolterà","visiterà","correggerà","illuminerà","cadrà","muoverà","brillerà","porterà","saluterà","suonerà","consegnerà","guarderà","seguirà","riposerà","cercherà","trasporterà","fermerà","aprirà","raccoglierà","sorriderà","abbaierà","osserverà","piacerà","crescerà","scoprirà","aiuterà","rotolerà"]
+    };
+    const VERBI = Object.values(TEMPI_VERBI).flat();
     const AGG = ["piccolo","nero","dolce","rosso","curioso","gentile","giallo","nuovo","felice","forte"];
     const NOMI = [
       "cane","prato","mamma","pasta","gatto","divano","bambino","libro","maestra","lezione","fiore","giardino","sole","terra","nonna","storia",
@@ -176,15 +298,17 @@
       "La maestra spiega la lezione", "Un fiore profuma in giardino", "Il sole scalda la terra", "La nonna racconta una storia",
       "Un pesce nuota nell acqua", "Il papà guida la macchina", "La bimba disegna un cuore", "Un uccello canta e vola",
       "Il coniglio mangia la carota", "La zia prepara una torta", "Un treno passa nel tunnel", "Il contadino semina il grano",
-      "La rana salta nello stagno", "Un pittore dipinge il muro", "Il cuoco lava la pentola", "La classe ascolta la musica",
-      "Un dottore visita il bimbo", "Il maestro corregge il quaderno", "La luna illumina la notte", "Un atleta corre ma cade",
-      "Il vento muove le foglie", "La stella brilla nel cielo", "Un amico porta il regalo", "Il robot saluta la bambina",
-      "La campana suona in scuola", "Un postino consegna la lettera", "Il marinaio guarda il mare", "La pecora segue il pastore",
-      "Un leone riposa nella tana", "Il topo cerca il formaggio", "La formica trasporta una foglia", "Un vigile ferma la bici",
-      "Il bimbo lava le mani", "La bambina apre il quaderno", "Un contadino raccoglie le mele", "Il maestro legge e sorride",
-      "La famiglia visita il museo", "Un cane piccolo abbaia forte", "Il gatto nero osserva la finestra", "La torta dolce piace a tutti",
-      "Un fiore rosso cresce nel vaso", "Il bambino curioso scopre un gioco", "La maestra gentile aiuta la classe", "Un pallone giallo rotola in strada",
-      "Il libro nuovo profuma di carta", "La bimba felice canta una canzone"
+      "La rana salta nello stagno", "Un pittore dipinge il muro",
+      "Il cane corse nel prato", "La mamma cucinò la pasta", "Un gatto dormì sul divano", "Il bambino lesse un libro",
+      "La maestra spiegò la lezione", "Un fiore profumò in giardino", "Il sole scaldò la terra", "La nonna raccontò una storia",
+      "Un pesce nuotò nell acqua", "Il papà guidò la macchina", "La bimba disegnò un cuore", "Un uccello cantò e volò",
+      "Il coniglio mangiò la carota", "La zia preparò una torta", "Un treno passò nel tunnel", "Il contadino seminò il grano",
+      "La rana saltò nello stagno", "Un pittore dipinse il muro",
+      "Il cane correrà nel prato", "La mamma cucinerà la pasta", "Un gatto dormirà sul divano", "Il bambino leggerà un libro",
+      "La maestra spiegherà la lezione", "Un fiore profumerà in giardino", "Il sole scalderà la terra", "La nonna racconterà una storia",
+      "Un pesce nuoterà nell acqua", "Il papà guiderà la macchina", "La bimba disegnerà un cuore", "Un uccello canterà e volerà",
+      "Il coniglio mangerà la carota", "La zia preparerà una torta", "Un treno passerà nel tunnel", "Il contadino seminerà il grano",
+      "La rana salterà nello stagno", "Un pittore dipingerà il muro"
     ].map(fraseToObj);
 
     const exerciseEl = document.getElementById("exercise");
@@ -194,7 +318,19 @@
     const teacherInput = document.getElementById("teacherInput");
     const sendTeacherBtn = document.getElementById("sendTeacherBtn");
     const teacherMsg = document.getElementById("teacherMsg");
+    const testCountInput = document.getElementById("testCount");
+    const startTestBtn = document.getElementById("startTestBtn");
+    const stopTestBtn = document.getElementById("stopTestBtn");
+    const testPanel = document.getElementById("testPanel");
+    const testProgress = document.getElementById("testProgress");
+    const testSummary = document.getElementById("testSummary");
+    const testHistory = document.getElementById("testHistory");
     let fraseCorrente = null;
+    let testAttivo = false;
+    let testFrasi = [];
+    let testIndice = 0;
+    let testCorrette = 0;
+    let testTotali = 0;
 
     function fraseToObj(frase) {
       const tokens = frase.split(" ");
@@ -211,7 +347,8 @@
         genere: null,
         numero: null,
         tipoNome: null,
-        classeNome: null
+        classeNome: null,
+        tempoVerbo: null
       };
       if (CONG.includes(t) || PREP_S.includes(t) || PREP_ART.includes(t)) {
         return { ...base, daValutare: false, categoria: "non_studiata" };
@@ -222,7 +359,7 @@
       if (ART_IND.includes(t)) {
         return { ...base, categoria: "articolo", tipoArticolo: "indeterminativo", ...genereNumeroArticolo(t) };
       }
-      if (VERBI.includes(t)) return { ...base, categoria: "verbo" };
+      if (VERBI.includes(t)) return { ...base, categoria: "verbo", tempoVerbo: tempoVerbo(t) };
       if (AGG.includes(t)) return { ...base, categoria: "aggettivo" };
       if (NOMI.includes(t)) return { ...base, categoria: "nome", ...datiNomeCorretto(t) };
       return { ...base, daValutare: false, categoria: "non_studiata" };
@@ -234,6 +371,13 @@
       if (["la","una"].includes(x)) return { genere: "femminile", numero: "singolare" };
       if (["i","gli"].includes(x)) return { genere: "maschile", numero: "plurale" };
       return { genere: "femminile", numero: "plurale" };
+    }
+
+    function tempoVerbo(verbo) {
+      const x = verbo.toLowerCase();
+      if (TEMPI_VERBI.passato.includes(x)) return "passato";
+      if (TEMPI_VERBI.futuro.includes(x)) return "futuro";
+      return "presente";
     }
 
     function datiNome(n) {
@@ -256,7 +400,7 @@
       const animali = new Set(["cane","gatto","pesce","uccello","coniglio","rana","pecora","leone","topo","formica"]);
       const plurali = new Set(["foglie","mani","mele"]);
       const femminili = new Set([
-        "mamma","pasta","maestra","lezione","terra","nonna","storia","acqua","macchina","bimba","cuore","carota","zia","torta","rana",
+        "mamma","pasta","maestra","lezione","terra","nonna","storia","acqua","macchina","bimba","carota","zia","torta","rana",
         "pentola","classe","musica","luna","notte","stella","bambina","campana","scuola","lettera","pecora","tana","formica","foglia",
         "bici","famiglia","finestra","strada","carta","canzone"
       ]);
@@ -276,6 +420,7 @@
       nextBtn.style.display = "none";
       checkBtn.disabled = false;
       teacherMsg.textContent = "";
+      aggiornaProgressoTest();
 
       fraseCorrente.forEach((p, i) => {
         const row = document.createElement("div");
@@ -320,8 +465,8 @@
           </div>
           <div class="subopts nome" id="nome-${i}">
             <div class="sub-group">
-              <label class="opt"><input type="radio" name="nome-tipo-${i}" value="proprio">Nome Proprio</label>
-              <label class="opt"><input type="radio" name="nome-tipo-${i}" value="comune">Nome Comune</label>
+              <label class="opt"><input type="radio" name="nome-tipo-${i}" value="proprio">Proprio</label>
+              <label class="opt"><input type="radio" name="nome-tipo-${i}" value="comune">Comune</label>
             </div>
             <div class="sub-group">
               <label class="opt"><input type="radio" name="nome-classe-${i}" value="persona">Persona</label>
@@ -337,9 +482,19 @@
               <label class="opt"><input type="radio" name="nome-num-${i}" value="plurale">Plurale</label>
             </div>
           </div>
+          <div class="subopts verbo" id="verbo-${i}">
+            <div class="sub-group">
+              <label class="opt"><input type="radio" name="verbo-tempo-${i}" value="passato">Passato</label>
+              <label class="opt"><input type="radio" name="verbo-tempo-${i}" value="presente">Presente</label>
+              <label class="opt"><input type="radio" name="verbo-tempo-${i}" value="futuro">Futuro</label>
+            </div>
+          </div>
         `;
         controls.querySelectorAll(`input[name="cat-${i}"]`).forEach(inp => {
           inp.addEventListener("change", () => aggiornaSubopzioni(i));
+        });
+        controls.querySelectorAll("input").forEach(inp => {
+          inp.addEventListener("change", () => aggiornaStatoGruppi(i));
         });
 
         row.appendChild(controls);
@@ -351,10 +506,25 @@
       const cat = document.querySelector(`input[name="cat-${i}"]:checked`)?.value;
       const art = document.getElementById(`art-${i}`);
       const nome = document.getElementById(`nome-${i}`);
+      const verbo = document.getElementById(`verbo-${i}`);
       art.classList.remove("show");
       nome.classList.remove("show");
+      verbo.classList.remove("show");
       if (cat === "articolo") art.classList.add("show");
       if (cat === "nome") nome.classList.add("show");
+      if (cat === "verbo") verbo.classList.add("show");
+      aggiornaStatoGruppi(i);
+    }
+
+    function aggiornaStatoGruppi(i) {
+      document.querySelectorAll(`#art-${i}, #nome-${i}, #verbo-${i}`).forEach(gruppo => {
+        const visibile = gruppo.classList.contains("show");
+        gruppo.querySelectorAll(".sub-group").forEach(sottoGruppo => {
+          const selezionato = sottoGruppo.querySelector("input:checked");
+          sottoGruppo.classList.toggle("pending", visibile && !selezionato);
+          sottoGruppo.classList.toggle("complete", visibile && !!selezionato);
+        });
+      });
     }
 
     function verifica() {
@@ -399,6 +569,12 @@
           if (!g.autocompilato && g.input && g.input.value === p.genere) corrette++;
           if (!n.autocompilato && n.input && n.input.value === p.numero) corrette++;
         }
+        if (p.categoria === "verbo") {
+          const tv = ottieniOCompleta(`verbo-tempo-${i}`, p.tempoVerbo);
+          valutaInput(tv.input, p.tempoVerbo, tv.autocompilato);
+          totali++;
+          if (!tv.autocompilato && tv.input && tv.input.value === p.tempoVerbo) corrette++;
+        }
       });
 
       const voto = Math.round((corrette / Math.max(1, totali)) * 100);
@@ -409,7 +585,15 @@
       // Disabilita solo i controlli dell'esercizio, non l'Area Maestra.
       exerciseEl.querySelectorAll("input").forEach(i => i.disabled = true);
       checkBtn.disabled = true;
+      if (testAttivo) {
+        testCorrette += corrette;
+        testTotali += totali;
+        nextBtn.textContent = testIndice < testFrasi.length - 1 ? "Frase successiva" : "Vedi risultato";
+      } else {
+        nextBtn.textContent = "Prossima Frase";
+      }
       nextBtn.style.display = "inline-block";
+      return { corrette, totali, voto };
     }
 
     function ottieniOCompleta(name, valoreCorretto) {
@@ -423,23 +607,169 @@
     function impostaGruppoVisibile(i, categoria) {
       const art = document.getElementById(`art-${i}`);
       const nome = document.getElementById(`nome-${i}`);
-      if (!art || !nome) return;
+      const verbo = document.getElementById(`verbo-${i}`);
+      if (!art || !nome || !verbo) return;
       art.classList.remove("show");
       nome.classList.remove("show");
+      verbo.classList.remove("show");
       if (categoria === "articolo") art.classList.add("show");
       if (categoria === "nome") nome.classList.add("show");
+      if (categoria === "verbo") verbo.classList.add("show");
+      aggiornaStatoGruppi(i);
     }
 
     function valutaInput(input, corretto, autocompilato = false) {
       if (!input) return;
       const label = input.closest("label");
-      if (!autocompilato && input.value === corretto) label.classList.add("ok");
+      if (autocompilato) label.classList.add("missed");
+      else if (input.value === corretto) label.classList.add("ok");
       else label.classList.add("bad");
     }
 
     function nuovaFrase() {
+      if (testAttivo) {
+        avanzaTest();
+        return;
+      }
       scegliFraseRandom();
       renderFrase();
+    }
+
+    function nuovaFraseLibera() {
+      scegliFraseRandom();
+      renderFrase();
+    }
+
+    function mescolaFrasi(frasi) {
+      return [...frasi].sort(() => Math.random() - 0.5);
+    }
+
+    function iniziaTest() {
+      const richieste = Math.min(20, Math.max(1, Number(testCountInput.value) || 5));
+      const quante = Math.min(richieste, archivioFrasi.length);
+      testAttivo = true;
+      testFrasi = mescolaFrasi(archivioFrasi).slice(0, quante);
+      testIndice = 0;
+      testCorrette = 0;
+      testTotali = 0;
+      testCountInput.value = quante;
+      testPanel.classList.add("show");
+      testSummary.innerHTML = "";
+      testHistory.innerHTML = "";
+      startTestBtn.disabled = true;
+      stopTestBtn.style.display = "inline-block";
+      teacherInput.disabled = true;
+      sendTeacherBtn.disabled = true;
+      fraseCorrente = testFrasi[testIndice];
+      renderFrase();
+      teacherMsg.textContent = "Test iniziato.";
+    }
+
+    function avanzaTest() {
+      if (testIndice < testFrasi.length - 1) {
+        testIndice++;
+        fraseCorrente = testFrasi[testIndice];
+        renderFrase();
+        return;
+      }
+      mostraRisultatoTest();
+    }
+
+    function chiudiTest() {
+      testAttivo = false;
+      testFrasi = [];
+      testIndice = 0;
+      testCorrette = 0;
+      testTotali = 0;
+      startTestBtn.disabled = false;
+      stopTestBtn.style.display = "none";
+      teacherInput.disabled = false;
+      sendTeacherBtn.disabled = false;
+      testProgress.textContent = "";
+      testSummary.innerHTML = "";
+      nextBtn.textContent = "Prossima Frase";
+      renderStoricoTest();
+      nuovaFraseLibera();
+      teacherMsg.textContent = "Test chiuso.";
+    }
+
+    function aggiornaProgressoTest() {
+      if (!testAttivo) {
+        testProgress.textContent = "";
+        return;
+      }
+      testProgress.textContent = `Frase ${testIndice + 1} di ${testFrasi.length}`;
+    }
+
+    function messaggioRisultato(voto) {
+      if (voto >= 90) return "Livello super!";
+      if (voto >= 75) return "Ottimo allenamento!";
+      if (voto >= 60) return "Bel lavoro, ancora un po' di pratica.";
+      return "Riprovare aiuta a diventare piu' forte.";
+    }
+
+    function mostraRisultatoTest() {
+      const voto = Math.round((testCorrette / Math.max(1, testTotali)) * 100);
+      salvaRisultatoTest(voto, testFrasi.length);
+      testAttivo = false;
+      startTestBtn.disabled = false;
+      stopTestBtn.style.display = "none";
+      teacherInput.disabled = false;
+      sendTeacherBtn.disabled = false;
+      checkBtn.disabled = true;
+      nextBtn.style.display = "none";
+      resultEl.style.display = "none";
+      testProgress.textContent = "Test completato";
+      testSummary.innerHTML = `
+        <div class="meter-wrap">
+          <div class="thermometer" aria-label="Risultato del test">
+            <div class="thermometer-fill" style="height: ${voto}%"></div>
+          </div>
+          <div>
+            <p class="meter-score">${voto}/100</p>
+            <p class="meter-message">${messaggioRisultato(voto)}</p>
+          </div>
+        </div>
+      `;
+      renderStoricoTest();
+      teacherMsg.textContent = "Risultato salvato nello storico.";
+    }
+
+    function leggiStoricoTest() {
+      try {
+        return JSON.parse(localStorage.getItem("analisiGrammaticaleTest") || "[]");
+      } catch (_) {
+        return [];
+      }
+    }
+
+    function salvaRisultatoTest(voto, frasi) {
+      const storico = leggiStoricoTest();
+      storico.unshift({
+        voto,
+        frasi,
+        data: new Date().toLocaleString("it-IT", { dateStyle: "short", timeStyle: "short" })
+      });
+      localStorage.setItem("analisiGrammaticaleTest", JSON.stringify(storico.slice(0, 8)));
+    }
+
+    function renderStoricoTest() {
+      const storico = leggiStoricoTest();
+      testHistory.innerHTML = "";
+      if (storico.length === 0) {
+        if (!testAttivo && !testSummary.innerHTML) testPanel.classList.remove("show");
+        return;
+      }
+      testPanel.classList.add("show");
+      const titolo = document.createElement("strong");
+      titolo.textContent = "Storico risultati";
+      testHistory.appendChild(titolo);
+      storico.forEach(item => {
+        const row = document.createElement("div");
+        row.className = "history-item";
+        row.innerHTML = `<span>${item.data} - ${item.frasi} frasi</span><strong>${item.voto}/100</strong>`;
+        testHistory.appendChild(row);
+      });
     }
 
     async function inviaFraseMaestra() {
@@ -473,6 +803,8 @@
 
     checkBtn.addEventListener("click", verifica);
     nextBtn.addEventListener("click", nuovaFrase);
+    startTestBtn.addEventListener("click", iniziaTest);
+    stopTestBtn.addEventListener("click", chiudiTest);
     sendTeacherBtn.addEventListener("click", inviaFraseMaestra);
     teacherInput.addEventListener("keydown", (ev) => {
       if (ev.key === "Enter") {
@@ -480,6 +812,7 @@
         inviaFraseMaestra();
       }
     });
+    renderStoricoTest();
     nuovaFrase();
   </script>
 </body>
